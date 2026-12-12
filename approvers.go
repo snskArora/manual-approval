@@ -83,14 +83,20 @@ func expandGroupFromUser(client *github.Client, org, userOrTeam string, workflow
 	return userNames
 }
 
+// deduplicateUsers removes repeated logins, keeping the first spelling seen.
+// GitHub logins are case-insensitive and comment authors are matched with
+// strings.EqualFold, so "alice" and "Alice" must count as one approver.
+// Otherwise a single person could satisfy more than one required approval.
 func deduplicateUsers(users []string) []string {
-	uniqValuesByKey := make(map[string]bool)
+	seen := make(map[string]struct{}, len(users))
 	uniqUsers := []string{}
 	for _, user := range users {
-		if _, ok := uniqValuesByKey[user]; !ok {
-			uniqValuesByKey[user] = true
-			uniqUsers = append(uniqUsers, user)
+		key := strings.ToLower(user)
+		if _, ok := seen[key]; ok {
+			continue
 		}
+		seen[key] = struct{}{}
+		uniqUsers = append(uniqUsers, user)
 	}
 	return uniqUsers
 }
