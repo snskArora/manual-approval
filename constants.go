@@ -40,15 +40,20 @@ var (
 )
 
 func readAdditionalWords(envVar string) []string {
-	rawValue := strings.TrimSpace(os.Getenv(envVar))
-	if len(rawValue) == 0 {
-		// Nothing else to do here.
-		return []string{}
-	}
-	slicedWords := strings.Split(rawValue, ",")
-	for i := range slicedWords {
+	return parseAdditionalWords(os.Getenv(envVar))
+}
+
+// parseAdditionalWords splits a comma separated list of user provided words.
+// Empty entries (a trailing comma, a doubled comma, or only whitespace) are
+// dropped: an empty word would otherwise turn into a pattern that matches a
+// comment made of nothing but punctuation, such as "!!" or ".".
+func parseAdditionalWords(rawValue string) []string {
+	words := []string{}
+	for _, word := range strings.Split(rawValue, ",") {
 		// no leading or trailing spaces in user provided words.
-		slicedWords[i] = strings.TrimSpace(slicedWords[i])
+		if trimmed := strings.TrimSpace(word); trimmed != "" {
+			words = append(words, trimmed)
+		}
 	}
-	return slicedWords
+	return words
 }
