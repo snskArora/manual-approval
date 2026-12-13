@@ -7,6 +7,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/go-github/v43/github"
 )
@@ -332,74 +333,85 @@ func formatAcceptedWords(words []string) string {
 	return strings.Join(quotedWords, ", ")
 }
 
+// maxCommentLength is the largest comment body, in bytes, that is sent in one
+// request. GitHub rejects comment bodies longer than 65536 characters.
+const maxCommentLength = 65536
+
+// splitLongLine breaks a line that is longer than maxL bytes into pieces of at
+// most maxL bytes each. It reports whether the line had to be split.
+//
+// A piece ends at the last space or tab that fits, and that one separator is
+// dropped; all other whitespace is kept as written. Text with no usable
+// whitespace (a long URL, a base64 blob, minified JSON) is cut at maxL, moved
+// back if needed so that a multi-byte UTF-8 character is never cut in half.
 func splitLongLine(line string, maxL int) ([]string, bool) {
 	if len(line) <= maxL {
 		return []string{line}, false
 	}
 
-	words := strings.Fields(line)
 	var result []string
-	var currentLine string
-
-	for _, word := range words {
-		if len(currentLine)+len(word)+1 > maxL {
-			result = append(result, currentLine)
-			currentLine = word
-		} else {
-			if currentLine != "" {
-				currentLine += " "
-			}
-			currentLine += word
+	for len(line) > maxL {
+		// line[maxL] may itself be the separator, which makes the piece
+		// exactly maxL bytes long.
+		if cut := strings.LastIndexAny(line[:maxL+1], " \t"); cut > 0 {
+			result = append(result, line[:cut])
+			line = line[cut+1:]
+			continue
 		}
+
+		cut := maxL
+		for cut > 0 && !utf8.RuneStart(line[cut]) {
+			cut--
+		}
+		if cut == 0 {
+			// Not valid UTF-8, so there is no character boundary to respect.
+			cut = maxL
+		}
+		result = append(result, line[:cut])
+		line = line[cut:]
 	}
-	if currentLine != "" {
-		result = append(result, currentLine)
+	if line != "" {
+		result = append(result, line)
 	}
 	return result, true
 }
 
+// splitLongString splits input into chunks of at most maxCommentLength bytes,
+// one per issue comment. Chunks break between lines where possible; only a
+// single line that is too long on its own is broken up by splitLongLine.
+// Chunks holding nothing but whitespace are dropped, because GitHub rejects an
+// empty comment body.
 func splitLongString(input string) []string {
-	maxLength := 65536
 	var result []string
+	appendChunk := func(chunk string) {
+		if strings.TrimSpace(chunk) != "" {
+			result = append(result, chunk)
+		}
+	}
 
-	lines := strings.Split(input, "\n")
 	currentChunk := strings.Builder{}
-	currentLength := 0
+	flush := func() {
+		appendChunk(currentChunk.String())
+		currentChunk.Reset()
+	}
 
-	for i, line := range lines {
-		lineLength := len(line)
-		if i < len(lines)-1 {
-			lineLength++
+	// SplitAfter keeps each line's trailing newline, so lengths include it.
+	for _, line := range strings.SplitAfter(input, "\n") {
+		if currentChunk.Len()+len(line) > maxCommentLength {
+			flush()
 		}
 
-		if currentLength+lineLength > maxLength {
-			if currentChunk.Len() > 0 {
-				result = append(result, currentChunk.String())
-				currentChunk.Reset()
-				currentLength = 0
-			}
-		}
-
-		lineSplit, isLongLine := splitLongLine(line, maxLength)
-		if isLongLine {
-			if currentChunk.Len() > 0 {
-				result = append(result, currentChunk.String())
-				currentChunk.Reset()
-			}
-			result = append(result, lineSplit[:len(lineSplit)-1]...)
-			currentChunk.WriteString(lineSplit[len(lineSplit)-1])
-			currentLength = len(lineSplit[len(lineSplit)-1])
-		} else {
+		pieces, isLongLine := splitLongLine(line, maxCommentLength)
+		if !isLongLine {
 			currentChunk.WriteString(line)
-			currentLength += lineLength
+			continue
 		}
-
-		if i < len(lines)-1 {
-			currentChunk.WriteString("\n")
+		for _, piece := range pieces[:len(pieces)-1] {
+			appendChunk(piece)
 		}
+		// The last piece may still share a comment with the lines after it.
+		currentChunk.WriteString(pieces[len(pieces)-1])
 	}
-	if currentChunk.Len() > 0 {
-		result = append(result, currentChunk.String())
-	}
+	flush()
 	return result
 }
