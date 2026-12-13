@@ -54,6 +54,7 @@ steps:
       fail-on-denial: true
       additional-approved-words: ''
       additional-denied-words: ''
+      additional-words-as-regex: true
       polling-interval-seconds: 10
       allow-comment-reasons: false
 ```
@@ -68,6 +69,7 @@ steps:
 * `fail-on-denial` is a boolean that indicates if the workflow should fail if any approver denies the approval. This is optional and defaults to `true`. Set this to `false` to allow the workflow to continue if any approver denies the approval.
 * `additional-approved-words` is a comma separated list of strings to expand the dictionary of words that indicate approval. This is optional and defaults to an empty string.
 * `additional-denied-words` is a comma separated list of strings to expand the dictionary of words that indicate denial. This is optional and defaults to an empty string.
+* `additional-words-as-regex` is a boolean that controls how `additional-approved-words` and `additional-denied-words` are matched. This is optional and defaults to `true`, which treats each word as a regular expression (the behavior before this input existed). Set this to `false` to match each word as literal text. See [Using Custom Words](#using-custom-words).
 * `polling-interval-seconds` is an integer that sets the number of seconds to wait between polling the GitHub API for approval status. This is optional and defaults to `10` seconds. Increase this value if you want to reduce API calls, or decrease it for faster response times.
 
 * `allow-comment-reasons` allows an approver to put only the approval or denial keyword (with optional punctuation) on the first line and any explanation on later lines. It defaults to `false`, preserving the existing requirement that the whole comment contain only the decision keyword and optional punctuation.
@@ -112,6 +114,18 @@ steps:
 
 GitHub has a rich library of emojis, and these all work in additional approved words or denied words.  Some values GitHub will store in their text version - i.e. `:shipit:`. Other emojis, GitHub will store in their Unicode emoji form, like ✅.
 For a seamless experience, it is recommended that you add the custom words to a GitHub comment, and then copy it back out of the comment into your actions configuration YAML.
+
+By default each custom word is used as a [regular expression](https://pkg.go.dev/regexp/syntax), so characters such as `.`, `+`, `?`, `*`, `|`, `(` and `[` have a special meaning. For example, `+1` never matches a `+1` comment and `ship.it` also matches `shipXit`. If your words are plain text, set `additional-words-as-regex: false` so that they are matched exactly as written:
+
+```yaml
+steps:
+  - uses: trstringer/manual-approval@v1
+    with:
+      secret: ${{ github.TOKEN }}
+      approvers: user1,user2
+      additional-approved-words: '+1, :+1:, ship.it'
+      additional-words-as-regex: false
+```
 
 ## Org team approver
 

@@ -285,32 +285,36 @@ func approversIndex(approvers []string, name string) int {
 }
 
 func isApproved(commentBody string) (bool, error) {
-	for _, approvedWord := range approvedWords {
-		re, err := regexp.Compile(fmt.Sprintf("(?i)^%s[.!]*\n*\\s*$", approvedWord))
-		if err != nil {
-			fmt.Printf("Error parsing. %v", err)
-			return false, err
-		}
-
-		matched := re.MatchString(commentBody)
-
-		if matched {
-			return true, nil
-		}
-	}
-
-	return false, nil
+	return matchesDecisionWord(commentBody, approvedWords)
 }
 
 func isDenied(commentBody string) (bool, error) {
-	for _, deniedWord := range deniedWords {
-		re, err := regexp.Compile(fmt.Sprintf("(?i)^%s[.!]*\n*\\s*$", deniedWord))
+	return matchesDecisionWord(commentBody, deniedWords)
+}
+
+// matchesDecisionWord reports whether the comment consists of one of the given
+// words, case-insensitively, followed only by optional "." or "!" punctuation
+// and whitespace.
+//
+// By default each word is placed in the pattern as written, so a word from
+// additional-approved-words or additional-denied-words is read as a regular
+// expression. When additional-words-as-regex is false the word is escaped and
+// matched literally instead, which is what makes words such as "+1" or
+// "ship.it" behave as typed.
+func matchesDecisionWord(commentBody string, words []string) (bool, error) {
+	for _, word := range words {
+		pattern := word
+		if !additionalWordsAsRegex {
+			pattern = regexp.QuoteMeta(word)
+		}
+
+		re, err := regexp.Compile(fmt.Sprintf("(?i)^%s[.!]*\n*\\s*$", pattern))
 		if err != nil {
 			fmt.Printf("Error parsing. %v", err)
 			return false, err
 		}
-		matched := re.MatchString(commentBody)
-		if matched {
+
+		if re.MatchString(commentBody) {
 			return true, nil
 		}
 	}

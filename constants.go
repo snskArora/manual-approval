@@ -29,6 +29,7 @@ const (
 	envVarPollingIntervalSeconds             string = "INPUT_POLLING-INTERVAL-SECONDS"
 	envVarCloseIssueMeansDenial              string = "INPUT_CLOSE-ISSUE-MEANS-DENIAL"
 	envVarAllowCommentReasons                string = "INPUT_ALLOW-COMMENT-REASONS"
+	envVarAdditionalWordsAsRegex             string = "INPUT_ADDITIONAL-WORDS-AS-REGEX"
 )
 
 var (
@@ -37,6 +38,12 @@ var (
 
 	approvedWords = append([]string{"approved", "approve", "lgtm", "yes"}, additionalApprovedWords...)
 	deniedWords   = append([]string{"denied", "deny", "no"}, additionalDeniedWords...)
+
+	// additionalWordsAsRegex controls how approval and denial words are placed
+	// in the match pattern: as regular expressions (true, the default and the
+	// behavior before the input existed) or as literal text (false). It is set
+	// from the additional-words-as-regex input in main.
+	additionalWordsAsRegex = true
 )
 
 func readAdditionalWords(envVar string) []string {

@@ -37,6 +37,12 @@ inputs:
     description: Comma separated list of words that can be used to deny beyond the defaults.
     required: false
     default: ''
+  additional-words-as-regex:
+    description: >
+      If true, additional approved and denied words are treated as regular
+      expressions. Set to false to match them as literal text.
+    required: false
+    default: 'true'
   target-repository-owner:
     description: Owner of the repository in which the issue will be created.
     default: ''

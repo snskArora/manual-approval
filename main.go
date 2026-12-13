@@ -333,6 +333,15 @@ func main() {
 		}
 	}
 
+	additionalWordsAsRegexRaw := os.Getenv(envVarAdditionalWordsAsRegex)
+	if additionalWordsAsRegexRaw != "" {
+		additionalWordsAsRegex, err = strconv.ParseBool(additionalWordsAsRegexRaw)
+		if err != nil {
+			fmt.Printf("error parsing additional-words-as-regex: %v\n", err)
+			os.Exit(1)
+		}
+	}
+
 	pollingInterval := defaultPollingInterval
 	pollingIntervalSecondsRaw := os.Getenv(envVarPollingIntervalSeconds)
 	if pollingIntervalSecondsRaw != "" {
