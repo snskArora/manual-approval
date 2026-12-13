@@ -22,11 +22,13 @@ func retrieveApprovers(client *github.Client, repoOwner string) ([]string, error
 	requiredApproversRaw := os.Getenv(envVarApprovers)
 	requiredApprovers := strings.Split(requiredApproversRaw, ",")
 
-	for i := range requiredApprovers {
-		requiredApprovers[i] = strings.TrimSpace(requiredApprovers[i])
-	}
-
 	for _, approverUser := range requiredApprovers {
+		// Skip empty entries left by a trailing or doubled comma; an empty
+		// login cannot be assigned and would inflate the approver count.
+		approverUser = strings.TrimSpace(approverUser)
+		if approverUser == "" {
+			continue
+		}
 		expandedUsers := expandGroupFromUser(client, repoOwner, approverUser, workflowInitiator, shouldExcludeWorkflowInitiator)
 		if expandedUsers != nil {
 			approvers = append(approvers, expandedUsers...)
@@ -39,6 +41,15 @@ func retrieveApprovers(client *github.Client, repoOwner string) ([]string, error
 
 	approvers = deduplicateUsers(approvers)
 
+	// Without approvers nobody can ever approve or deny, and the action would
+	// wait until the job times out. Fail now with a message that says why.
+	if len(approvers) == 0 {
+		if shouldExcludeWorkflowInitiator {
+			return nil, fmt.Errorf("error: no approvers left after excluding the workflow initiator '%s'; add another approver or disable exclude-workflow-initiator-as-approver", workflowInitiator)
+		}
+		return nil, fmt.Errorf("error: no approvers found in '%s'", requiredApproversRaw)
+	}
+
 	minimumApprovalsRaw := os.Getenv(envVarMinimumApprovals)
 	minimumApprovals := len(approvers)
 	var err error
@@ -47,6 +58,12 @@ func retrieveApprovers(client *github.Client, repoOwner string) ([]string, error
 		if err != nil {
 			return nil, fmt.Errorf("error parsing minimum number of approvals: %w", err)
 		}
+	}
+
+	// 0 keeps its existing meaning of "all approvers". A negative value can
+	// never be reached, so the action would wait forever.
+	if minimumApprovals < 0 {
+		return nil, fmt.Errorf("error: minimum required approvals (%d) cannot be negative", minimumApprovals)
 	}
 
 	if minimumApprovals > len(approvers) {
